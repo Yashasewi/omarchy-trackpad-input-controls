@@ -2,6 +2,8 @@
 
 A Quattro bar widget for changing Hyprland pointer and trackpad settings from Omarchy.
 
+![Trackpad Settings panel](preview.png)
+
 ## Requirements
 
 - Omarchy Quattro with Hyprland
