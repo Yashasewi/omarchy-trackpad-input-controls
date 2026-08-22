@@ -53,7 +53,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰍽"
-    tooltipText: "Open Trackpad Input Controls"
+    tooltipText: "Open Trackpad Settings"
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton) root.toggle()
     }

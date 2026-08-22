@@ -1,4 +1,4 @@
-# Trackpad Input Controls
+# Trackpad Settings
 
 A Quattro bar widget for changing Hyprland pointer and trackpad settings from Omarchy.
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "io.github.yashasewi.trackpad-input-controls",
-  "name": "Trackpad Input Controls",
+  "name": "Trackpad Settings",
   "version": "1.1.0",
   "author": "Yashasewi Singh",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Trackpad Input Controls",
+    "displayName": "Trackpad Settings",
     "description": "Pointer speed, acceleration, and trackpad settings.",
     "category": "System",
     "allowMultiple": false,

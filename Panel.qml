@@ -230,7 +230,7 @@ Panel {
               spacing: Style.space(2)
 
               Text {
-                text: "Trackpad Input Controls"
+                text: "Trackpad Settings"
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.title
