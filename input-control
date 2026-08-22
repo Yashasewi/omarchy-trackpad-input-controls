@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Safely manage the dedicated Hyprland settings file for this plugin."""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PLUGIN_ID = "io.github.yashasewi.trackpad-input-controls"
+MODULE_NAME = "hypr.trackpad_input_controls"
+# Omarchy's Lua bootstrap loads user modules from ~/.config specifically.
+HYPR_DIR = Path.home() / ".config" / "hypr"
+HYPRLAND_CONFIG = HYPR_DIR / "hyprland.lua"
+SETTINGS_FILE = HYPR_DIR / "trackpad_input_controls.lua"
+BEGIN = f"-- >>> {PLUGIN_ID} managed include >>>"
+END = f"-- <<< {PLUGIN_ID} managed include <<<"
+INCLUDE = f'{BEGIN}\nrequire("default.hypr.require_optional").module("{MODULE_NAME}")\n{END}\n'
+HEADER = f"-- Managed by {PLUGIN_ID}. Edit through the plugin or remove its include block.\n"
+DEFAULTS = {
+    "sensitivity": 0.0,
+    "natural_scroll": True,
+    "scroll_factor": 0.4,
+    "disable_while_typing": True,
+}
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def atomic_write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as handle:
+        handle.write(content)
+        temporary = Path(handle.name)
+    temporary.chmod(mode)
+    temporary.replace(path)
+
+
+def include_state():
+    if not HYPRLAND_CONFIG.exists():
+        return "missing"
+    text = HYPRLAND_CONFIG.read_text(encoding="utf-8")
+    begin = text.count(BEGIN)
+    end = text.count(END)
+    if begin == 0 and end == 0:
+        return "absent"
+    if begin == 1 and end == 1 and INCLUDE in text:
+        return "managed"
+    return "modified"
+
+
+def render(settings):
+    return f'''{HEADER}hl.config({{
+  input = {{
+    sensitivity = {settings["sensitivity"]:.2f},
+    touchpad = {{
+      natural_scroll = {str(settings["natural_scroll"]).lower()},
+      scroll_factor = {settings["scroll_factor"]:.2f},
+      disable_while_typing = {str(settings["disable_while_typing"]).lower()},
+    }},
+  }},
+}})
+'''
+
+
+def read_settings():
+    if not SETTINGS_FILE.exists():
+        return DEFAULTS.copy(), None
+    text = SETTINGS_FILE.read_text(encoding="utf-8")
+    if not text.startswith(HEADER):
+        return DEFAULTS.copy(), "The dedicated settings file was modified outside this plugin."
+    patterns = {
+        "sensitivity": r"sensitivity = (-?[0-9]+(?:\.[0-9]+)?),",
+        "natural_scroll": r"natural_scroll = (true|false),",
+        "scroll_factor": r"scroll_factor = ([0-9]+(?:\.[0-9]+)?),",
+        "disable_while_typing": r"disable_while_typing = (true|false),",
+    }
+    values = {}
+    for name, pattern in patterns.items():
+        match = re.search(pattern, text)
+        if not match:
+            return DEFAULTS.copy(), "The dedicated settings file is incomplete. Remove and set up the plugin again."
+        values[name] = match.group(1)
+    return {
+        "sensitivity": float(values["sensitivity"]),
+        "natural_scroll": values["natural_scroll"] == "true",
+        "scroll_factor": float(values["scroll_factor"]),
+        "disable_while_typing": values["disable_while_typing"] == "true",
+    }, None
+
+
+def reload_hyprland():
+    if not shutil.which("hyprctl"):
+        return "hyprctl is not available. Sign in to a Hyprland session, then retry."
+    completed = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True, check=False)
+    if completed.returncode != 0:
+        return (completed.stderr or completed.stdout or "Hyprland reload failed.").strip()
+    errors = subprocess.run(["hyprctl", "configerrors"], capture_output=True, text=True, check=False)
+    if errors.stdout.strip():
+        return "Hyprland reported configuration errors: " + errors.stdout.strip()
+    return None
+
+
+def output_status(warning=None):
+    settings, parse_warning = read_settings()
+    state = include_state()
+    payload = {
+        "configured": state == "managed" and parse_warning is None,
+        "include_state": state,
+        "settings": settings,
+    }
+    if warning or parse_warning:
+        payload["warning"] = warning or parse_warning
+    print(json.dumps(payload))
+
+
+def setup():
+    state = include_state()
+    if state == "missing":
+        fail(f"Cannot find {HYPRLAND_CONFIG}. This plugin requires Omarchy's Hyprland Lua configuration.")
+    if state == "modified":
+        fail("The plugin include block was changed manually. Remove it manually before setup can continue.")
+    if SETTINGS_FILE.exists() and not SETTINGS_FILE.read_text(encoding="utf-8").startswith(HEADER):
+        fail(f"Refusing to overwrite unmanaged file: {SETTINGS_FILE}")
+    settings, warning = read_settings()
+    if warning:
+        fail(warning)
+    atomic_write(SETTINGS_FILE, render(settings))
+    if state == "absent":
+        original = HYPRLAND_CONFIG.read_text(encoding="utf-8")
+        suffix = "" if original.endswith("\n") else "\n"
+        atomic_write(HYPRLAND_CONFIG, original + suffix + "\n" + INCLUDE)
+    output_status(reload_hyprland())
+
+
+def validate_value(name, value):
+    if name in ("sensitivity", "scroll_factor"):
+        try:
+            number = float(value)
+        except ValueError:
+            fail(f"{name} must be a number.")
+        lower, upper = (-1.0, 1.0) if name == "sensitivity" else (0.1, 2.0)
+        if not lower <= number <= upper:
+            fail(f"{name} must be between {lower} and {upper}.")
+        return number
+    if name in ("natural_scroll", "disable_while_typing"):
+        if value not in ("true", "false"):
+            fail(f"{name} must be true or false.")
+        return value == "true"
+    fail(f"Unknown setting: {name}")
+
+
+def set_value(name, value):
+    if include_state() != "managed":
+        fail("Input controls are not configured. Run setup first.")
+    settings, warning = read_settings()
+    if warning:
+        fail(warning)
+    settings[name] = validate_value(name, value)
+    atomic_write(SETTINGS_FILE, render(settings))
+    output_status(reload_hyprland())
+
+
+def remove(delete_settings=False):
+    state = include_state()
+    if state == "modified":
+        fail("The plugin include block was changed manually. Remove it manually before continuing.")
+    if state == "managed":
+        text = HYPRLAND_CONFIG.read_text(encoding="utf-8")
+        atomic_write(HYPRLAND_CONFIG, text.replace(INCLUDE, ""))
+    if delete_settings and SETTINGS_FILE.exists():
+        if not SETTINGS_FILE.read_text(encoding="utf-8").startswith(HEADER):
+            fail(f"Refusing to delete unmanaged file: {SETTINGS_FILE}")
+        SETTINGS_FILE.unlink()
+    output_status(reload_hyprland())
+
+
+def main():
+    if len(sys.argv) < 2:
+        fail("Usage: input-control <status|setup|set|remove>")
+    command = sys.argv[1]
+    if command == "status" and len(sys.argv) == 2:
+        output_status()
+    elif command == "setup" and len(sys.argv) == 2:
+        setup()
+    elif command == "set" and len(sys.argv) == 4:
+        set_value(sys.argv[2], sys.argv[3])
+    elif command == "remove" and len(sys.argv) in (2, 3):
+        remove(len(sys.argv) == 3 and sys.argv[2] == "--delete-settings")
+    else:
+        fail("Usage: input-control <status|setup|set|remove>")
+
+
+if __name__ == "__main__":
+    main()

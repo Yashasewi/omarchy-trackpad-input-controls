@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.yashasewi.trackpad-input-controls",
+  "name": "Trackpad Input Controls",
+  "version": "1.0.0",
+  "author": "Yashasewi Singh",
+  "license": "MIT",
+  "description": "Pointer and trackpad controls for Hyprland.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Trackpad Input Controls",
+    "description": "Pointer speed and trackpad settings.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
