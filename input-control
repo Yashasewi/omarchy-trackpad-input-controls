@@ -21,9 +21,21 @@ INCLUDE = f'{BEGIN}\nrequire("default.hypr.require_optional").module("{MODULE_NA
 HEADER = f"-- Managed by {PLUGIN_ID}. Edit through the plugin or remove its include block.\n"
 DEFAULTS = {
     "sensitivity": 0.0,
+    "accel_profile": "adaptive",
     "natural_scroll": True,
     "scroll_factor": 0.4,
     "disable_while_typing": True,
+    "tap_to_click": True,
+    "tap_and_drag": True,
+}
+KEYS = {
+    "sensitivity": "input:sensitivity",
+    "accel_profile": "input:accel_profile",
+    "natural_scroll": "input:touchpad:natural_scroll",
+    "scroll_factor": "input:touchpad:scroll_factor",
+    "disable_while_typing": "input:touchpad:disable_while_typing",
+    "tap_to_click": "input:touchpad:tap-to-click",
+    "tap_and_drag": "input:touchpad:tap-and-drag",
 }
 
 
@@ -59,10 +71,13 @@ def render(settings):
     return f'''{HEADER}hl.config({{
   input = {{
     sensitivity = {settings["sensitivity"]:.2f},
+    accel_profile = "{settings["accel_profile"]}",
     touchpad = {{
       natural_scroll = {str(settings["natural_scroll"]).lower()},
       scroll_factor = {settings["scroll_factor"]:.2f},
       disable_while_typing = {str(settings["disable_while_typing"]).lower()},
+      tap_to_click = {str(settings["tap_to_click"]).lower()},
+      tap_and_drag = {str(settings["tap_and_drag"]).lower()},
     }},
   }},
 }})
@@ -77,21 +92,30 @@ def read_settings():
         return DEFAULTS.copy(), "The dedicated settings file was modified outside this plugin."
     patterns = {
         "sensitivity": r"sensitivity = (-?[0-9]+(?:\.[0-9]+)?),",
+        "accel_profile": r'accel_profile = "(adaptive|flat)",',
         "natural_scroll": r"natural_scroll = (true|false),",
         "scroll_factor": r"scroll_factor = ([0-9]+(?:\.[0-9]+)?),",
         "disable_while_typing": r"disable_while_typing = (true|false),",
+        "tap_to_click": r"tap_to_click = (true|false),",
+        "tap_and_drag": r"tap_and_drag = (true|false),",
     }
     values = {}
     for name, pattern in patterns.items():
         match = re.search(pattern, text)
         if not match:
+            if name in ("accel_profile", "tap_to_click", "tap_and_drag"):
+                values[name] = DEFAULTS[name]
+                continue
             return DEFAULTS.copy(), "The dedicated settings file is incomplete. Remove and set up the plugin again."
         values[name] = match.group(1)
     return {
         "sensitivity": float(values["sensitivity"]),
+        "accel_profile": values["accel_profile"],
         "natural_scroll": values["natural_scroll"] == "true",
         "scroll_factor": float(values["scroll_factor"]),
         "disable_while_typing": values["disable_while_typing"] == "true",
+        "tap_to_click": values["tap_to_click"] if isinstance(values["tap_to_click"], bool) else values["tap_to_click"] == "true",
+        "tap_and_drag": values["tap_and_drag"] if isinstance(values["tap_and_drag"], bool) else values["tap_and_drag"] == "true",
     }, None
 
 
@@ -118,20 +142,15 @@ def hyprctl_keyword(key, value):
         fail((completed.stderr or completed.stdout or f"Unable to apply {key}.").strip())
 
 
-def persist_without_reload(settings, name):
+def persist_without_reload(settings, names):
     if not shutil.which("hyprctl"):
         fail("hyprctl is not available. Sign in to a Hyprland session, then retry.")
-    keys = {
-        "sensitivity": "input:sensitivity",
-        "natural_scroll": "input:touchpad:natural_scroll",
-        "scroll_factor": "input:touchpad:scroll_factor",
-        "disable_while_typing": "input:touchpad:disable_while_typing",
-    }
     # Avoid a full compositor reload when the imported settings file changes.
     hyprctl_keyword("misc:disable_autoreload", "true")
     try:
         atomic_write(SETTINGS_FILE, render(settings))
-        hyprctl_keyword(keys[name], settings[name])
+        for name in names:
+            hyprctl_keyword(KEYS[name], settings[name])
     finally:
         hyprctl_keyword("misc:disable_autoreload", "false")
 
@@ -178,10 +197,14 @@ def validate_value(name, value):
         if not lower <= number <= upper:
             fail(f"{name} must be between {lower} and {upper}.")
         return number
-    if name in ("natural_scroll", "disable_while_typing"):
+    if name in ("natural_scroll", "disable_while_typing", "tap_to_click", "tap_and_drag"):
         if value not in ("true", "false"):
             fail(f"{name} must be true or false.")
         return value == "true"
+    if name == "accel_profile":
+        if value not in ("adaptive", "flat"):
+            fail("accel_profile must be adaptive or flat.")
+        return value
     fail(f"Unknown setting: {name}")
 
 
@@ -192,7 +215,15 @@ def set_value(name, value):
     if warning:
         fail(warning)
     settings[name] = validate_value(name, value)
-    persist_without_reload(settings, name)
+    persist_without_reload(settings, [name])
+    output_status()
+
+
+def reset():
+    if include_state() != "managed":
+        fail("Input controls are not configured. Run setup first.")
+    settings = DEFAULTS.copy()
+    persist_without_reload(settings, KEYS)
     output_status()
 
 
@@ -212,7 +243,7 @@ def remove(delete_settings=False):
 
 def main():
     if len(sys.argv) < 2:
-        fail("Usage: input-control <status|setup|set|remove>")
+        fail("Usage: input-control <status|setup|set|reset|remove>")
     command = sys.argv[1]
     if command == "status" and len(sys.argv) == 2:
         output_status()
@@ -220,10 +251,12 @@ def main():
         setup()
     elif command == "set" and len(sys.argv) == 4:
         set_value(sys.argv[2], sys.argv[3])
+    elif command == "reset" and len(sys.argv) == 2:
+        reset()
     elif command == "remove" and len(sys.argv) in (2, 3):
         remove(len(sys.argv) == 3 and sys.argv[2] == "--delete-settings")
     else:
-        fail("Usage: input-control <status|setup|set|remove>")
+        fail("Usage: input-control <status|setup|set|reset|remove>")
 
 
 if __name__ == "__main__":

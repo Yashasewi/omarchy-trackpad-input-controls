@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.yashasewi.trackpad-input-controls",
   "name": "Trackpad Input Controls",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Yashasewi Singh",
   "license": "MIT",
   "description": "Pointer and trackpad controls for Hyprland.",
@@ -12,7 +12,7 @@
   },
   "barWidget": {
     "displayName": "Trackpad Input Controls",
-    "description": "Pointer speed and trackpad settings.",
+    "description": "Pointer speed, acceleration, and trackpad settings.",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right"

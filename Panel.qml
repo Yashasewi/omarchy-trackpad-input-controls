@@ -120,6 +120,12 @@ Panel {
   }
 
   function updateSetting(name, value) {
+    if (busy) return
+    var nextSettings = Object.assign({}, root.settings)
+    if (value === "true" || value === "false") nextSettings[name] = value === "true"
+    else if (name === "accel_profile") nextSettings[name] = value
+    else nextSettings[name] = Number(value)
+    status = Object.assign({}, status, { settings: nextSettings })
     runAction("Update", ["set", name, String(value)])
   }
 
@@ -231,7 +237,7 @@ Panel {
                 font.bold: true
               }
               Text {
-                text: root.busy ? "APPLYING CHANGES" : (root.configured ? "HYPRLAND SETTINGS" : "SETUP REQUIRED")
+                text: root.configured ? "HYPRLAND SETTINGS" : "SETUP REQUIRED"
                 color: Qt.darker(root.foreground, 1.4)
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -299,6 +305,18 @@ Panel {
                 font.pixelSize: Style.font.caption
                 anchors.right: parent.right
               }
+
+              Text {
+                text: "Acceleration profile"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+              }
+              ButtonGroup {
+                options: ["adaptive", "flat"]
+                value: String(root.settings.accel_profile || "adaptive")
+                onChanged: function(value) { root.updateSetting("accel_profile", value) }
+              }
             }
 
             PanelSeparator { foreground: root.foreground }
@@ -339,7 +357,7 @@ Panel {
                   checked: root.settings.natural_scroll === true
                   busy: root.busy
                   foreground: root.foreground
-                  onToggled: root.updateSetting("natural_scroll", checked ? "true" : "false")
+                  onToggled: root.updateSetting("natural_scroll", checked ? "false" : "true")
                 }
               }
 
@@ -359,9 +377,60 @@ Panel {
                   checked: root.settings.disable_while_typing === true
                   busy: root.busy
                   foreground: root.foreground
-                  onToggled: root.updateSetting("disable_while_typing", checked ? "true" : "false")
+                  onToggled: root.updateSetting("disable_while_typing", checked ? "false" : "true")
                 }
               }
+
+              Row {
+                width: parent.width
+                spacing: Style.space(12)
+                Text {
+                  text: "Tap to click"
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - tapClick.width - parent.spacing
+                }
+                ToggleSwitch {
+                  id: tapClick
+                  checked: root.settings.tap_to_click === true
+                  busy: root.busy
+                  foreground: root.foreground
+                  onToggled: root.updateSetting("tap_to_click", checked ? "false" : "true")
+                }
+              }
+
+              Row {
+                width: parent.width
+                spacing: Style.space(12)
+                Text {
+                  text: "Tap and drag"
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - tapDrag.width - parent.spacing
+                }
+                ToggleSwitch {
+                  id: tapDrag
+                  checked: root.settings.tap_and_drag === true
+                  busy: root.busy
+                  foreground: root.foreground
+                  onToggled: root.updateSetting("tap_and_drag", checked ? "false" : "true")
+                }
+              }
+            }
+
+            PanelSeparator { foreground: root.foreground }
+
+            Button {
+              text: "Reset to Defaults"
+              bordered: true
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              enabled: !root.busy
+              onClicked: root.runAction("Reset", ["reset"])
             }
           }
         }
