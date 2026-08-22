@@ -35,7 +35,7 @@ It does not rewrite `~/.config/hypr/input.lua` or any of your other input overri
 - Natural scrolling
 - Disable trackpad while typing
 
-All changes update only `~/.config/hypr/trackpad_input_controls.lua` and reload Hyprland.
+Changes apply immediately with `hyprctl` and persist in `~/.config/hypr/trackpad_input_controls.lua`. Normal adjustments do not reload Hyprland.
 
 ## Remove
 

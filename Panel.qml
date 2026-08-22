@@ -276,8 +276,6 @@ Panel {
             visible: root.configured
             width: parent.width
             spacing: Style.space(14)
-            enabled: !root.busy
-            opacity: enabled ? 1.0 : 0.55
 
             PanelSeparator { foreground: root.foreground }
 
@@ -339,6 +337,7 @@ Panel {
                 ToggleSwitch {
                   id: natural
                   checked: root.settings.natural_scroll === true
+                  busy: root.busy
                   foreground: root.foreground
                   onToggled: root.updateSetting("natural_scroll", checked ? "true" : "false")
                 }
@@ -358,6 +357,7 @@ Panel {
                 ToggleSwitch {
                   id: typing
                   checked: root.settings.disable_while_typing === true
+                  busy: root.busy
                   foreground: root.foreground
                   onToggled: root.updateSetting("disable_while_typing", checked ? "true" : "false")
                 }

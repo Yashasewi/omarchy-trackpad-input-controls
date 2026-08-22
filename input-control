@@ -107,6 +107,35 @@ def reload_hyprland():
     return None
 
 
+def hyprctl_keyword(key, value):
+    completed = subprocess.run(
+        ["hyprctl", "keyword", key, str(value).lower()],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        fail((completed.stderr or completed.stdout or f"Unable to apply {key}.").strip())
+
+
+def persist_without_reload(settings, name):
+    if not shutil.which("hyprctl"):
+        fail("hyprctl is not available. Sign in to a Hyprland session, then retry.")
+    keys = {
+        "sensitivity": "input:sensitivity",
+        "natural_scroll": "input:touchpad:natural_scroll",
+        "scroll_factor": "input:touchpad:scroll_factor",
+        "disable_while_typing": "input:touchpad:disable_while_typing",
+    }
+    # Avoid a full compositor reload when the imported settings file changes.
+    hyprctl_keyword("misc:disable_autoreload", "true")
+    try:
+        atomic_write(SETTINGS_FILE, render(settings))
+        hyprctl_keyword(keys[name], settings[name])
+    finally:
+        hyprctl_keyword("misc:disable_autoreload", "false")
+
+
 def output_status(warning=None):
     settings, parse_warning = read_settings()
     state = include_state()
@@ -163,8 +192,8 @@ def set_value(name, value):
     if warning:
         fail(warning)
     settings[name] = validate_value(name, value)
-    atomic_write(SETTINGS_FILE, render(settings))
-    output_status(reload_hyprland())
+    persist_without_reload(settings, name)
+    output_status()
 
 
 def remove(delete_settings=False):
