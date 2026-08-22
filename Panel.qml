@@ -30,6 +30,7 @@ Panel {
   property bool actionErrorDone: false
 
   readonly property string helperPath: String(Qt.resolvedUrl("input-control")).replace(/^file:\/\//, "")
+  readonly property int outputLimit: 65536
   readonly property bool configured: status && status.configured === true
   readonly property var settings: status && status.settings ? status.settings : ({})
   readonly property bool busy: refreshing || actionRunning
@@ -65,6 +66,11 @@ Panel {
     }
   }
 
+  function boundedHelperCommand(args) {
+    var script = 'limit="$1"; shift; "$@" > >(head -c "$limit") 2> >(head -c "$limit" >&2)'
+    return ["bash", "-c", script, "trackpad-input-control", String(outputLimit), helperPath].concat(args)
+  }
+
   function resetStatusRun() {
     statusOutput = ""
     statusError = ""
@@ -79,7 +85,7 @@ Panel {
     errorMessage = ""
     refreshing = true
     resetStatusRun()
-    statusProcess.command = [helperPath, "status"]
+    statusProcess.command = boundedHelperCommand(["status"])
     statusProcess.running = true
   }
 
@@ -105,7 +111,7 @@ Panel {
     actionRunning = true
     actionName = name
     resetActionRun()
-    actionProcess.command = [helperPath].concat(args)
+    actionProcess.command = boundedHelperCommand(args)
     actionProcess.running = true
   }
 
@@ -251,6 +257,7 @@ Panel {
             visible: root.errorMessage !== ""
             width: parent.width
             text: root.errorMessage
+            textFormat: Text.PlainText
             color: Color.urgent
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
